@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/use-toast";
 import { generatePassword, calculateStrength } from "@/lib/password";
-import { Copy, RefreshCw } from "lucide-react";
+import { SecurityMonitor } from "@/lib/security-monitor";
+import { Copy, RefreshCw, Shield, AlertTriangle } from "lucide-react";
 
 const PasswordGenerator = () => {
   const { toast } = useToast();
@@ -16,18 +17,147 @@ const PasswordGenerator = () => {
     numbers: true,
     symbols: false,
   });
+  
+  // SECURITY: Client-side rate limiting to prevent abuse and brute force attacks
+  // Tracks generation attempts in a sliding window to limit frequency
+  const generationAttempts = useRef<number[]>([]);
+  const MAX_GENERATIONS_PER_MINUTE = 30;
 
-  const handleGenerate = () => {
-    const newPassword = generatePassword(length[0], options);
-    setPassword(newPassword);
+  // SECURITY: Real-time security monitoring integration
+  // Monitors browser security features and provides user warnings
+  const [securityStatus, setSecurityStatus] = useState<{
+    secure: boolean;
+    criticalIssues: number;
+    highIssues: number;
+    recommendations: string[];
+  }>({ secure: true, criticalIssues: 0, highIssues: 0, recommendations: [] });
+
+  useEffect(() => {
+    const monitor = SecurityMonitor.getInstance();
+    const updateSecurityStatus = () => {
+      const status = monitor.getSecurityStatus();
+      const recommendations = monitor.getRecommendations();
+      setSecurityStatus({
+        secure: status.secure,
+        criticalIssues: status.criticalIssues,
+        highIssues: status.highIssues,
+        recommendations
+      });
+    };
+    
+    // Initial security check
+    updateSecurityStatus();
+    
+    // SECURITY: Periodic security status updates to catch runtime changes
+    const interval = setInterval(updateSecurityStatus, 30000); // Every 30 seconds
+    
+    return () => clearInterval(interval);
+  }, []);
+
+  /**
+   * SECURITY: Rate limiting implementation using sliding window
+   * Prevents password generation abuse by limiting requests per time window
+   */
+  const isRateLimited = () => {
+    const now = Date.now();
+    const oneMinuteAgo = now - 60000;
+    
+    // Clean up old attempts (sliding window)
+    generationAttempts.current = generationAttempts.current.filter(
+      timestamp => timestamp > oneMinuteAgo
+    );
+    
+    return generationAttempts.current.length >= MAX_GENERATIONS_PER_MINUTE;
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(password);
-    toast({
-      title: "Copied!",
-      description: "Password copied to clipboard",
-    });
+  /**
+   * SECURITY: Multi-layer password generation with safety checks
+   * 1. Security environment validation
+   * 2. Rate limiting check
+   * 3. Secure password generation
+   * 4. User security notifications
+   */
+  const handleGenerate = () => {
+    const monitor = SecurityMonitor.getInstance();
+    
+    // SECURITY: Pre-generation safety check
+    if (!monitor.isSafeToGenerate()) {
+      toast({
+        title: "Security Warning",
+        description: "Cannot generate secure passwords. Please check your connection and browser security.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // SECURITY: Rate limiting enforcement
+    if (isRateLimited()) {
+      toast({
+        title: "Rate Limited",
+        description: `Too many password generations. Please wait a minute before generating more.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      // Generate cryptographically secure password
+      const newPassword = generatePassword(length[0], options);
+      setPassword(newPassword);
+      
+      // Record this generation attempt for rate limiting
+      generationAttempts.current.push(Date.now());
+      
+      // SECURITY: Show security recommendations to improve user security posture
+      if (securityStatus.recommendations.length > 0) {
+        toast({
+          title: "Security Notice",
+          description: securityStatus.recommendations[0],
+          variant: "default",
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to generate password. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  /**
+   * SECURITY: Enhanced clipboard handling with fallback mechanisms
+   * Handles both modern Clipboard API and legacy fallback methods
+   */
+  const handleCopy = async () => {
+    try {
+      // Modern secure clipboard API
+      await navigator.clipboard.writeText(password);
+      toast({
+        title: "Copied!",
+        description: "Password copied to clipboard",
+      });
+    } catch (error) {
+      // SECURITY: Fallback for browsers without clipboard API support
+      const textArea = document.createElement('textarea');
+      textArea.value = password;
+      document.body.appendChild(textArea);
+      textArea.select();
+      try {
+        document.execCommand('copy');
+        toast({
+          title: "Copied!",
+          description: "Password copied to clipboard",
+        });
+      } catch (fallbackError) {
+        toast({
+          title: "Copy Failed",
+          description: "Unable to copy password. Please copy manually.",
+          variant: "destructive",
+        });
+      }
+      document.body.removeChild(textArea);
+    }
   };
 
   const strength = calculateStrength(password, options);
@@ -40,7 +170,22 @@ const PasswordGenerator = () => {
 
   return (
     <div className="w-full max-w-md p-6 bg-white border border-gray-200 rounded-lg shadow-lg">
-      <h2 className="text-2xl font-bold text-gray-900 mb-6">Password Generator</h2>
+      {/* SECURITY: Header with real-time security status indicator */}
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-2xl font-bold text-gray-900">Password Generator</h2>
+        <div className="flex items-center gap-2">
+          {securityStatus.secure ? (
+            <Shield className="h-5 w-5 text-green-500" />
+          ) : (
+            <AlertTriangle className="h-5 w-5 text-yellow-500" />
+          )}
+          {!securityStatus.secure && (
+            <span className="text-xs text-yellow-600">
+              {securityStatus.criticalIssues > 0 ? 'Critical' : 'Warning'}
+            </span>
+          )}
+        </div>
+      </div>
       
       <div className="bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200">
         <div className="flex items-center gap-2">

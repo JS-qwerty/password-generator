@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # Enable version updates for npm
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    # Allow up to 10 open pull requests for npm dependencies
+    open-pull-requests-limit: 10
+    # Automatically merge security updates
+    auto-merge:
+      enabled: true
+      merge-method: "merge"
+    # Group updates by type
+    groups:
+      production-dependencies:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+          - "patch"
+      development-dependencies:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+          - "patch"
+      security-updates:
+        dependency-type: "all"
+        update-types:
+          - "security"
+    # Commit message prefix
+    commit-message:
+      prefix: "security"
+      prefix-development: "build"
+      include: "scope" 
