@@ -1,0 +1,9 @@
+Contact: https://github.com/jobless/password-generator/security/advisories/new
+Expires: 2025-12-31T23:59:59.000Z
+Preferred-Languages: en
+Canonical: https://password-generator.example.com/.well-known/security.txt
+Policy: https://github.com/jobless/password-generator/blob/main/SECURITY.md
+
+# If you find a security vulnerability, please report it responsibly.
+# Do not create public issues for security vulnerabilities.
+# Use the GitHub Security Advisory feature to report privately. 
